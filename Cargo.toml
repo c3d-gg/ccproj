@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/cc-core", "crates/ccproj", "crates/ccproj-gui"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+
+[workspace.dependencies]
+cc-core = { path = "crates/cc-core" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+nucleo-matcher = "0.3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
