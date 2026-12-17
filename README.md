@@ -43,7 +43,8 @@ folder only.
 | `cc find <words>` | search chat titles and prompts across all projects |
 | `-a` / `--all` | include temp/scratchpad folders, empty chats and nested folders |
 
-Picker keys: `enter` resume · `ctrl+o` resume in a new tab · `ctrl+n` new chat · `ctrl+g` cd only ·
+Picker keys: `enter` resume · `ctrl+o` resume in a new tab · `ctrl+n` new chat · `ctrl+t` resume/new
+toggle (see below) · `ctrl+g` cd only ·
 `tab`/`→` chats · `ctrl+a` select the query · `ctrl+backspace` delete a word · `esc` back/clear/quit.
 
 `ccproj.exe` can't change its parent shell's directory. The `cc` function (`shell/cc.ps1`) hands it
@@ -56,9 +57,17 @@ It stays running in the background with no window. `ctrl+alt+c` shows it on the 
 is on, and clicking away or `esc` hides it again. Running `ccproj-gui.exe` again just shows the
 existing window.
 
-`enter` / double-click resume in a new Windows Terminal tab · `ctrl+n` new chat in the folder ·
+`enter` / double-click resume in a new Windows Terminal tab · `ctrl+t` or click the
+**resume | new chat** switch to flip what `enter` does (`shift+enter` does the other one) ·
+`ctrl+n` new chat in the folder ·
 `ctrl+g` open the folder · `ctrl+c` copy the command · `ctrl+a` select the query · `ctrl+r` rescan ·
 `ctrl+q` quit. `--query <text>` opens it with a filter typed in.
+
+### Resume or start fresh
+
+`ctrl+t` switches `enter` on a project between **resume** (its latest chat) and **new chat** (plain
+`claude` in that folder). The choice is shared by `cc` and the launcher and kept across runs, in
+`%LOCALAPPDATA%\ccproj\enter-mode`. Picking a specific chat with `tab` always resumes that chat.
 
 ## Nested projects
 
@@ -95,6 +104,10 @@ Environment variables:
 
 ## Notes
 
+- **Started from inside Claude Code?** A Claude session passes its own variables (`CLAUDECODE`,
+  `CLAUDE_CODE_SESSION_ID`, …) to everything it starts, and Windows Terminal hands them on to new
+  tabs, where a new claude can start without colour or a status line. ccproj strips these before
+  opening a tab.
 - **Windows only for now.** The core and CLI are mostly portable. The launcher's hotkey and
   show/hide are Win32, and launching assumes Windows Terminal + `pwsh`.
 - **Old chats disappear.** Claude Code deletes chat logs after 30 days by default. Raise

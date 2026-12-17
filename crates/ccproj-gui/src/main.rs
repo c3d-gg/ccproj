@@ -74,6 +74,8 @@ struct Launcher {
     last_input: Instant,
     hwnd: native::Hwnd,
     hotkey_label: String,
+    /// What enter does on a project: resume its latest chat or start a new one (ctrl+t).
+    enter_kind: Kind,
 }
 
 impl Launcher {
@@ -97,6 +99,7 @@ impl Launcher {
             last_input: Instant::now(),
             hwnd,
             hotkey_label,
+            enter_kind: launch::enter_kind(),
         };
         this.reload();
         this
@@ -211,6 +214,21 @@ impl Launcher {
         cx.notify();
     }
 
+    /// Enter (or shift+enter, `flip`): a picked chat is always resumed; a project follows the toggle.
+    fn enter(&mut self, flip: bool, cx: &mut Context<Self>) {
+        let kind = match self.pane {
+            Pane::Sessions => Kind::Resume,
+            Pane::Projects if flip => self.enter_kind.flipped(),
+            Pane::Projects => self.enter_kind,
+        };
+        self.launch(kind, cx);
+    }
+
+    fn toggle_enter_kind(&mut self) {
+        self.enter_kind = self.enter_kind.flipped();
+        launch::set_enter_kind(self.enter_kind);
+    }
+
     fn copy(&mut self, cx: &mut Context<Self>) {
         let Some((dir, _, action)) = self.action(Kind::Resume) else { return };
         let line = launch::powershell_line(&dir, &action);
@@ -270,7 +288,8 @@ impl Launcher {
                     native::hide(self.hwnd);
                 }
             }
-            "enter" => return self.launch(Kind::Resume, cx),
+            "enter" => return self.enter(m.shift, cx),
+            "t" if ctrl => self.toggle_enter_kind(),
             "n" if ctrl => return self.launch(Kind::New, cx),
             "g" if ctrl => return self.launch(Kind::Cd, cx),
             "c" if ctrl => return self.copy(cx),
@@ -354,7 +373,7 @@ impl Launcher {
                             this.psel = ix;
                             this.reset_sessions();
                             if ev.click_count() >= 2 {
-                                this.launch(Kind::Resume, cx);
+                                this.enter(false, cx);
                             }
                             cx.notify();
                         }))
@@ -417,7 +436,7 @@ impl Launcher {
                             this.pane = Pane::Sessions;
                             this.ssel = ix;
                             if ev.click_count() >= 2 {
-                                this.launch(Kind::Resume, cx);
+                                this.enter(false, cx);
                             }
                             cx.notify();
                         }))
@@ -495,6 +514,40 @@ impl Launcher {
     }
 }
 
+impl Launcher {
+    /// Resume | New chat switch, clickable, ctrl+t.
+    fn render_mode(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let opt = |kind: Kind, label: &'static str| {
+            let on = self.enter_kind == kind;
+            div()
+                .px_2()
+                .py(px(2.))
+                .rounded_sm()
+                .when(on, |d| d.bg(rgb(color::SEL)).text_color(rgb(color::ACCENT)).font_weight(FontWeight::SEMIBOLD))
+                .when(!on, |d| d.text_color(rgb(color::FAINT)))
+                .child(label)
+        };
+        div()
+            .id("mode")
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .p(px(2.))
+            .gap(px(2.))
+            .text_xs()
+            .rounded_md()
+            .border_1()
+            .border_color(rgb(color::BORDER))
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _: &ClickEvent, _w, cx| {
+                this.toggle_enter_kind();
+                cx.notify();
+            }))
+            .child(opt(Kind::Resume, "resume"))
+            .child(opt(Kind::New, "new chat"))
+    }
+}
+
 fn hint(key: &'static str, what: &'static str) -> impl IntoElement {
     div()
         .flex()
@@ -553,7 +606,8 @@ impl Render for Launcher {
                         .when(!selected, |d| d.child(div().ml(px(1.)).child(caret())))
                     }),
             )
-            .child(div().text_xs().text_color(rgb(color::FAINT)).child(count));
+            .child(div().text_xs().text_color(rgb(color::FAINT)).child(count))
+            .child(self.render_mode(cx));
 
         let projects = div()
             .w(px(300.))
@@ -610,8 +664,18 @@ impl Render for Launcher {
                 div().truncate().text_color(rgb(if *err { color::ERR } else { color::DIM })).child(msg.clone()),
             ),
             None => footer
-                .child(hint("enter", "resume in new tab"))
-                .child(hint("ctrl+n", "new chat"))
+                .child(hint(
+                    "enter",
+                    match (self.pane, self.enter_kind) {
+                        (Pane::Projects, Kind::New) => "new chat in new tab",
+                        _ => "resume in new tab",
+                    },
+                ))
+                .child(match (self.pane, self.enter_kind) {
+                    (Pane::Projects, Kind::New) => hint("shift+enter", "resume"),
+                    _ => hint("ctrl+n", "new chat"),
+                })
+                .child(hint("ctrl+t", "switch"))
                 .child(hint("ctrl+g", "open folder"))
                 .child(hint("ctrl+c", "copy command"))
                 .child(hint("tab", "chats"))
