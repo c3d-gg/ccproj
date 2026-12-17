@@ -45,6 +45,8 @@ struct App<'a> {
     status: Option<String>,
     /// Ctrl+A: the whole query is selected; the next edit replaces it.
     selected: bool,
+    /// What enter does on a project: resume its latest chat or start a new one (ctrl+t).
+    enter_kind: Kind,
 }
 
 const ACCENT: Color = Color::Rgb(217, 119, 87);
@@ -63,6 +65,7 @@ impl<'a> App<'a> {
             slist: ListState::default(),
             status: None,
             selected: false,
+            enter_kind: cc_core::launch::enter_kind(),
         };
         app.refilter_projects();
         app
@@ -152,6 +155,12 @@ impl<'a> App<'a> {
         Some(Choice { dir, title: p.name(), action, new_tab })
     }
 
+    /// A picked chat is always resumed; a project follows the toggle.
+    fn enter(&mut self, new_tab: bool) -> Option<Choice> {
+        let kind = if self.focus == Focus::Sessions { Kind::Resume } else { self.enter_kind };
+        self.choose(kind, new_tab)
+    }
+
     /// Ok(Some(choice)) to finish, Ok(None) to keep going, Err(()) to quit.
     fn key(&mut self, k: KeyEvent) -> Result<Option<Choice>, ()> {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
@@ -172,8 +181,12 @@ impl<'a> App<'a> {
             KeyCode::Char('c') if ctrl => return Err(()),
             KeyCode::Char('n') if ctrl => return Ok(self.choose(Kind::New, alt)),
             KeyCode::Char('g') if ctrl => return Ok(self.choose(Kind::Cd, false)),
-            KeyCode::Char('o') if ctrl => return Ok(self.choose(Kind::Resume, true)),
-            KeyCode::Enter => return Ok(self.choose(Kind::Resume, alt)),
+            KeyCode::Char('o') if ctrl => return Ok(self.enter(true)),
+            KeyCode::Char('t') if ctrl => {
+                self.enter_kind = self.enter_kind.flipped();
+                cc_core::launch::set_enter_kind(self.enter_kind);
+            }
+            KeyCode::Enter => return Ok(self.enter(alt)),
             KeyCode::Char('u') | KeyCode::Char('w') if ctrl => {
                 self.query_mut().clear();
                 self.requery();
@@ -275,8 +288,17 @@ fn draw(f: &mut Frame, app: &mut App) {
     let hint = match &app.status {
         Some(msg) => Line::from(Span::styled(format!(" {msg}"), Style::new().fg(Color::Red))),
         None => Line::from(vec![
-            key(" enter"), Span::raw(" resume  "),
+            key(" enter"),
+            Span::raw(match (app.focus, app.enter_kind) {
+                (Focus::Projects, Kind::New) => " new chat  ",
+                _ => " resume  ",
+            }),
             key("^o"), Span::raw(" new tab  "),
+            key("^t"),
+            Span::raw(match app.enter_kind {
+                Kind::New => " resume/[new]  ",
+                _ => " [resume]/new  ",
+            }),
             key("^n"), Span::raw(" new chat  "),
             key("^g"), Span::raw(" cd only  "),
             key("tab"), Span::raw(" chats  "),
